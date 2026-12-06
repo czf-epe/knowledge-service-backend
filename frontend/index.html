@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="style.css" />
+    <title>万事皆可图表化</title>
+  </head>
+  <body>
+    <div class="blank-box">
+      <br />
+      <br />
+      <br />
+    </div>
+
+    <div class="main-box" id="outputArea">
+      你好啊！八九点钟的太阳<br />
+      <br />今日宜学习
+    </div>
+
+    <div class="form-container">
+      <input type="text" id="myInput2" placeholder="今天想知道点什么？输入吧" />
+
+      <select id="myInput1">
+        <option value="">请选择你的学习能力</option>
+        <option value="初中及以下">初中及以下</option>
+        <option value="高中">高中</option>
+        <option value="大学">大学</option>
+      </select>
+
+      <select id="myInput3">
+        <option value="">请选择你钟意的输出形式</option>
+        <option value="思维导图">思维导图</option>
+        <option value="知识卡片">知识卡片</option>
+        <option value="金字塔图">金字塔图</option>
+      </select>
+
+      <div class="thumbnail-group">
+        <div class="thumbnail-item">
+          <img src="images/mindmap.png" alt="思维导图" />
+          <p>思维导图</p>
+        </div>
+        <div class="thumbnail-item">
+          <img src="images/card.png" alt="知识卡片" />
+          <p>知识卡片</p>
+        </div>
+        <div class="thumbnail-item">
+          <img src="images/pyramid.jpg" alt="金字塔图" />
+          <p>金字塔图</p>
+        </div>
+      </div>
+
+      <button id="myButton">发送</button>
+
+      <div
+        id="history-section"
+        style="
+          margin-top: 40px;
+          width: 100%;
+          max-width: 500px;
+          text-align: left;
+        "
+      >
+        <h3
+          style="
+            color: #555;
+            border-bottom: 2px solid #ddd;
+            padding-bottom: 10px;
+          "
+        >
+          📜 最近搜索历史
+        </h3>
+        <ul
+          id="history-list"
+          style="list-style: none; padding: 0; margin-top: 15px"
+        ></ul>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <div id="loadingModal" class="modal-overlay">
+      <div class="modal-content">
+        <span
+          id="closeModalBtn"
+          style="
+            position: absolute;
+            top: 15px;
+            right: 20px;
+            font-size: 24px;
+            font-weight: bold;
+            color: #999;
+            cursor: pointer;
+            line-height: 1;
+          "
+          >&times;</span
+        >
+        <div id="loading-view">
+          <h2>AI 正在疯狂思考中...</h2>
+          <p id="modal-sub-text">请稍候...</p>
+        </div>
+        <div id="render-view" style="display: none; width: 100%"></div>
+      </div>
+    </div>
+
+    <script>
+      const input1 = document.getElementById("myInput1");
+      const input2 = document.getElementById("myInput2");
+      const input3 = document.getElementById("myInput3");
+      const button = document.getElementById("myButton");
+      const toast = document.getElementById("toast");
+      const modal = document.getElementById("loadingModal");
+      const modalSubText = document.getElementById("modal-sub-text");
+      const closeModalBtn = document.getElementById("closeModalBtn");
+      const loadingView = document.getElementById("loading-view");
+      const renderView = document.getElementById("render-view");
+
+      let userId = localStorage.getItem("my_ai_user_id");
+      if (!userId) {
+        userId = "user_" + Math.random().toString(36).substr(2, 9);
+        localStorage.setItem("my_ai_user_id", userId);
+      }
+
+      const BASE_URL =
+        "https://automatic-times-reservoir-judicial.trycloudflare.com";
+
+      function showToast(message) {
+        toast.innerText = message;
+        toast.classList.add("show");
+        setTimeout(() => {
+          toast.classList.remove("show");
+        }, 3000);
+      }
+
+      button.addEventListener("click", function () {
+        const val1 = input1.value.trim();
+        const val2 = input2.value.trim();
+        const val3 = input3.value.trim();
+        let errorMessages = [];
+
+        if (val1 === "") {
+          errorMessages.push("学历");
+          input1.classList.add("input-error");
+        } else {
+          input1.classList.remove("input-error");
+        }
+
+        if (val2 === "") {
+          errorMessages.push("想学的内容");
+          input2.classList.add("input-error");
+        } else {
+          input2.classList.remove("input-error");
+        }
+
+        if (val3 === "") {
+          errorMessages.push("知识学习方式");
+          input3.classList.add("input-error");
+        } else {
+          input3.classList.remove("input-error");
+        }
+
+        if (errorMessages.length > 0) {
+          showToast(" 您还未填写“" + errorMessages.join("”、“") + "”哦！");
+          return;
+        }
+
+        const formatText = input3.options[input3.selectedIndex].text;
+        modalSubText.innerText = `请稍候，正在为你生成专属的关于「${val2}」的${formatText}...`;
+        modal.style.display = "flex";
+        loadingView.style.display = "block";
+        renderView.style.display = "none";
+
+        const requestData = {
+          education_level: val1,
+          output_format: val3,
+          search_query: val2,
+        };
+
+        fetch(`${BASE_URL}/generate`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-client-id": userId,
+          },
+          body: JSON.stringify(requestData),
+        })
+          .then((response) => response.json())
+          .then((result) => {
+            if (result.code !== 200) {
+              modal.style.display = "none";
+              showToast("❌ " + result.message);
+              return;
+            }
+            const taskId = result.data.task_id;
+            startPolling(taskId);
+          })
+          .catch((error) => {
+            modal.style.display = "none";
+            showToast("❌ 网络请求失败，请检查后端是否启动！");
+            console.error(error);
+          });
+      });
+
+      function startPolling(taskId) {
+        const intervalId = setInterval(() => {
+          fetch(`${BASE_URL}/look/${taskId}`, {
+            headers: {
+              "x-client-id": userId,
+            },
+          })
+            .then((response) => response.json())
+            .then((result) => {
+              if (result.code === 200 && result.data.status === "pending")
+                return;
+
+              clearInterval(intervalId);
+              if (result.code === 200 && result.data.status === "completed") {
+                const finalContent = result.data.content;
+                loadingView.style.display = "none";
+                renderView.style.display = "block";
+                renderContent(finalContent);
+                loadHistory();
+              } else {
+                modal.style.display = "none";
+                showToast("❌ " + (result.message || "生成失败，请重试"));
+              }
+            })
+            .catch((error) => {
+              clearInterval(intervalId);
+              modal.style.display = "none";
+              showToast("❌ 轮询查询失败，网络可能断开了");
+              console.error(error);
+            });
+        }, 2000);
+      }
+
+      function renderContent(content) {
+        renderView.innerHTML = "";
+        const type = content.type || "";
+
+        if (type === "card" || content.cards) {
+          let html = `<h2 style="text-align:center; color:#333; margin-bottom:20px;">${content.title || "知识卡片"}</h2>`;
+          html += `<div style="display: flex; flex-wrap: wrap; gap: 15px; justify-content: center; max-height: 60vh; overflow-y: auto; padding: 10px;">`;
+          if (content.cards) {
+            content.cards.forEach((card) => {
+              html += `
+              <div style="width: 250px; background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); text-align: left;">
+                <h3 style="font-size: 16px; color: #007bff; margin-bottom: 10px;">${card.front}</h3>
+                <p style="font-size: 14px; color: #555; line-height: 1.5;">${card.back}</p>
+                <div style="margin-top: 10px; font-size: 12px; color: #999;">标签：${card.tag || ""}</div>
+              </div>
+            `;
+            });
+          }
+          html += `</div>`;
+          renderView.innerHTML = html;
+        } else if (type === "pyramid" || content.levels) {
+          let html = `<h2 style="text-align:center; color:#333; margin-bottom:20px;">${content.title || "金字塔图"}</h2>`;
+          html += `<div style="display: flex; flex-direction: column; align-items: center; gap: 15px; max-height: 60vh; overflow-y: auto; padding: 20px; width: 100%; box-sizing: border-box;">`;
+          if (content.levels) {
+            const totalLevels = content.levels.length;
+            content.levels.forEach((level, index) => {
+              const widthPercent = 50 + index * (40 / totalLevels);
+              html += `
+              <div style="width: ${widthPercent}%; background: linear-gradient(135deg, #e3f2fd, #bbdefb); border-radius: 8px; padding: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); text-align: left; border-left: 5px solid #1e88e5;">
+                <h3 style="margin: 0 0 8px 0; color: #0d47a1; font-size: 16px;">第 ${level.level} 层：${level.name}</h3>
+                <p style="margin: 0 0 10px 0; font-size: 13px; color: #333; font-weight: bold;">${level.desc}</p>
+                <ul style="margin: 0; padding-left: 18px; font-size: 13px; color: #444; line-height: 1.6;">
+                  ${level.items.map((item) => `<li>${item}</li>`).join("")}
+                </ul>
+              </div>
+            `;
+            });
+          }
+          html += `</div>`;
+          renderView.innerHTML = html;
+        } else if (type === "mindmap" || content.root) {
+          let html = `<h2 style="text-align:center; color:#333; margin-bottom:20px;">${content.title || "思维导图"}</h2>`;
+          html += `<div style="max-height: 60vh; overflow-y: auto; overflow-x: auto; padding: 20px; background: #fafafa; border-radius: 8px; width: 100%; max-width: 100%; box-sizing: border-box;">
+                <style>
+                  .mm-container { display: flex; align-items: center; justify-content: center; min-width: max-content; padding: 20px; }
+                  .mm-root { border: 3px solid #007bff; padding: 15px 25px; border-radius: 30px; background: #e3f2fd; font-weight: bold; font-size: 18px; color: #0056b3; box-shadow: 0 4px 10px rgba(0,0,0,0.1); z-index: 10; margin: 0 20px; }
+                  .mm-side { display: flex; flex-direction: column; justify-content: center; }
+                  .mm-side.left { align-items: flex-end; }
+                  .mm-side.right { align-items: flex-start; }
+                  .mm-tree ul { padding: 0; margin: 0; list-style: none; display: flex; flex-direction: column; justify-content: center; position: relative; }
+                  .mm-tree li { position: relative; padding: 10px 20px; display: flex; align-items: center; }
+                  .mm-side.left .mm-tree ul { align-items: flex-end; border-right: 2px solid #ccc; padding-right: 20px; }
+                  .mm-side.left .mm-tree li::before { content: ''; position: absolute; right: -20px; top: 50%; width: 20px; border-top: 2px solid #ccc; }
+                  .mm-side.right .mm-tree ul { align-items: flex-start; border-left: 2px solid #ccc; padding-left: 20px; }
+                  .mm-side.right .mm-tree li::before { content: ''; position: absolute; left: -20px; top: 50%; width: 20px; border-top: 2px solid #ccc; }
+                  .mm-node { border: 2px solid #28a745; padding: 8px 15px; border-radius: 8px; background: #e8f5e9; color: #155724; font-size: 14px; font-weight: bold; white-space: normal; max-width: 180px; word-wrap: break-word; box-shadow: 0 2px 5px rgba(0,0,0,0.05); transition: all 0.3s; }
+                  .mm-node:hover { background: #28a745; color: white; transform: scale(1.05); }
+                  .mm-tooltip-box {
+                    display: none;
+                    position: absolute;
+                    top: 100%;
+                    left: 50%;
+                    transform: translateX(-50%);
+                    background: rgba(33, 37, 41, 0.95);
+                    color: #fff;
+                    padding: 10px 15px;
+                    border-radius: 8px;
+                    font-size: 13px;
+                    font-weight: normal;
+                    white-space: normal;
+                    width: max-content;
+                    max-width: 250px;
+                    z-index: 100;
+                    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+                    pointer-events: none; /* 防止挡住鼠标 */
+                  }
+                  /* 当父元素被点击时显示气泡 */
+                  .mm-node.show-desc .mm-tooltip-box {
+                    display: block;
+                  }
+                  .depth-2 .mm-node { border-color: #17a2b8; background: #e0f7fa; color: #0c5460; }
+                  .depth-3 .mm-node { border-color: #ffc107; background: #fff3cd; color: #856404; }
+                  .depth-4 .mm-node { border-color: #dc3545; background: #f8d7da; color: #721c24; }
+                  .mm-tree > ul { border: none !important; padding: 0 !important; }
+                  .mm-tree > ul > li::before { display: none !important; }
+                </style>
+                <div class="mm-container">
+                  <div class="mm-side left"><div class="mm-tree" id="mm-left-tree"></div></div>
+                  <div class="mm-root">${content.root.name || "中心主题"}</div>
+                  <div class="mm-side right"><div class="mm-tree" id="mm-right-tree"></div></div>
+                </div>
+              </div>`;
+          renderView.innerHTML = html;
+
+          function buildMultiLevelTree(node, isLeft, depth = 1) {
+            const hasDesc = node.desc
+              ? "onclick=\"this.classList.toggle('show-desc')\""
+              : "";
+            const cursorStyle = node.desc
+              ? 'style="cursor: pointer; border-bottom: 2px dashed #007bff;"'
+              : "";
+
+            let html = `<li><div class="mm-node" ${hasDesc} ${cursorStyle} style="position: relative;">
+                          ${node.name} ${node.desc ? " &#9432;" : ""}
+                          ${node.desc ? `<div class="mm-tooltip-box">${node.desc}</div>` : ""}
+                        </div>`;
+
+            if (node.children && node.children.length > 0) {
+              html += `<ul class="${isLeft ? "left-ul" : "right-ul"} depth-${depth + 1}">`;
+              node.children.forEach((child) => {
+                html += buildMultiLevelTree(child, isLeft, depth + 1);
+              });
+              html += `</ul>`;
+            }
+            html += `</li>`;
+            return html;
+          }
+
+          if (content.root && content.root.children) {
+            const children = content.root.children;
+            const mid = Math.ceil(children.length / 2);
+            const leftChildren = children.slice(0, mid);
+            const rightChildren = children.slice(mid);
+
+            let leftHtml = `<ul class="depth-1">`;
+            leftChildren.forEach((child) => {
+              leftHtml += buildMultiLevelTree(child, true, 1);
+            });
+            leftHtml += `</ul>`;
+            document.getElementById("mm-left-tree").innerHTML = leftHtml;
+
+            let rightHtml = `<ul class="depth-1">`;
+            rightChildren.forEach((child) => {
+              rightHtml += buildMultiLevelTree(child, false, 1);
+            });
+            rightHtml += `</ul>`;
+            document.getElementById("mm-right-tree").innerHTML = rightHtml;
+          }
+        }
+      }
+
+      closeModalBtn.addEventListener("click", function () {
+        modal.style.display = "none";
+      });
+
+      function loadHistory() {
+        const historyList = document.getElementById("history-list");
+        historyList.innerHTML = "<li style='color:#999;'>加载中...</li>";
+
+        fetch(`${BASE_URL}/history`, {
+          headers: {
+            "x-client-id": userId,
+          },
+        })
+          .then((res) => res.json())
+          .then((result) => {
+            if (result.code === 200) {
+              const listData = result.data.list;
+              historyList.innerHTML = "";
+
+              if (listData.length === 0) {
+                historyList.innerHTML =
+                  "<li style='color:#999; font-size:14px;'>暂无搜索记录</li>";
+                return;
+              }
+
+              listData.forEach((item) => {
+                const li = document.createElement("li");
+                li.style.cssText =
+                  "display: flex; justify-content: space-between; align-items: center; padding: 12px 10px; border-bottom: 1px solid #eee; background: white; border-radius: 5px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);";
+
+                const textSpan = document.createElement("span");
+                textSpan.innerText = item.search_query;
+                textSpan.style.cursor = "pointer";
+                textSpan.addEventListener("click", () => {
+                  input2.value = item.search_query;
+                  input1.value = item.education_level;
+                  input3.value = item.output_format;
+                  window.scrollTo(0, 0);
+                });
+
+                const deleteBtn = document.createElement("span");
+                deleteBtn.innerText = "🗑️";
+                deleteBtn.style.cssText =
+                  "cursor: pointer; font-size: 16px; padding: 5px;";
+                deleteBtn.title = "删除这条记录";
+                deleteBtn.addEventListener("click", (e) => {
+                  e.stopPropagation();
+                  deleteHistory(item.task_id);
+                });
+
+                li.appendChild(textSpan);
+                li.appendChild(deleteBtn);
+                historyList.appendChild(li);
+              });
+            }
+          })
+          .catch((err) => {
+            console.error("获取历史记录失败", err);
+            historyList.innerHTML =
+              "<li style='color:red;'>加载历史记录失败</li>";
+          });
+      }
+
+      function deleteHistory(taskId) {
+        if (!confirm("确定要删除这条记录吗？")) return;
+
+        fetch(`${BASE_URL}/delete/history/${taskId}`, {
+          method: "DELETE",
+          headers: {
+            "x-client-id": userId,
+          },
+        })
+          .then((res) => res.json())
+          .then((result) => {
+            if (result.code === 200) {
+              showToast("✅ 删除成功");
+              loadHistory();
+            } else {
+              showToast("❌ " + result.message);
+            }
+          })
+          .catch((err) => console.error("删除失败", err));
+      }
+
+      loadHistory();
+    </script>
+  </body>
+</html>
